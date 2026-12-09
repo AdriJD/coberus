@@ -287,6 +287,39 @@ def project_mask(imask, oshape, owcs, threshold=0.99):
         return enmap.extract(imask, oshape, owcs)
     return 1.0 * (enmap.project(imask, oshape, owcs, order=1) > threshold)
 
+def get_alm_subsets(lmax, n_subset=5, lmax_switch=20):
+    """
+    Compute indices that divide an alm array into a set of spatially locaized
+    subsets. Following Appendix C of Coulton et al. 2024.
+    
+    Args:
+        lmax: Maximum multipole of alm array.
+        n_subset: Number of subsets.
+        lmax_swith: Split in ell for ells <= lmax_switch, split in m
+                    for higher multipoles.
+
+    Returns:
+        (nlm) uint array specifying to which subset each (ell,m) pair belongs.
+    """
+
+    ells, ms = hp.Alm.getlm(lmax)
+
+    assert n_subset <= 256
+    subset_idxs = np.zeros(ells.size, dtype=np.uint8)
+
+    low = ells < lmax_switch + 1
+    chunk = max((lmax_switch + 1) // n_subset, 1)
+    subset_idxs[low] = (ells[low] // chunk) % n_subset
+
+    high = ~low
+    ells_h = ells[high]
+    ms_h = ms[high]
+    k = np.minimum((ms_h * n_subset) // ells_h, n_subset - 1)
+
+    offset = ells_h // (lmax_switch + 1)
+    subset_idxs[high] = (k + offset) % n_subset
+    
+    return subset_idxs
 
 def needlet_coadd(
     map_fname_func,
